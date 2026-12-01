@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: turgon_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-turgon_tickets}
+      POSTGRES_USER: ${POSTGRES_USER:-turgon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-turgon_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/01_init_schemas.sql:/docker-entrypoint-initdb.d/01_init_schemas.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-turgon} -d ${POSTGRES_DB:-turgon_tickets}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pipeline:
+    build: .
+    container_name: turgon_pipeline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-turgon_tickets}
+      POSTGRES_USER: ${POSTGRES_USER:-turgon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-turgon_pass}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fallback}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.0-flash}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    volumes:
+      - ./data:/app/data:ro
+    command: ["python", "-m", "src.run_pipeline", "--auto-approve"]
+
+volumes:
+  pgdata:
